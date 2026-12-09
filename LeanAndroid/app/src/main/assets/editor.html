@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lean 편집기">
+<meta name="theme-color" content="#1e1f24">
+<title>Lean 편집기</title>
+<style>
+:root{
+  --bg:#1e1f24; --panel:#26272e; --line:#34353d; --fg:#e4e4e7; --dim:#8b8d98;
+  --kw:#c792ea; --tac:#82aaff; --ty:#ffcb6b; --str:#c3e88d; --num:#f78c6c;
+  --com:#6b7080; --op:#89ddff; --attr:#f07178; --decl:#ffd580; --sorry:#ff5370;
+  --accent:#7aa2f7; --fs:15px;
+}
+body.light{
+  --bg:#fbfbfc; --panel:#f0f1f4; --line:#dcdde3; --fg:#1f2328; --dim:#6e7781;
+  --kw:#8250df; --tac:#0550ae; --ty:#953800; --str:#116329; --num:#cf222e;
+  --com:#8c959f; --op:#0a3069; --attr:#b35900; --decl:#6639ba; --sorry:#d1242f;
+  --accent:#0969da;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);
+  font-family:-apple-system,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+body{display:flex;flex-direction:column;height:100dvh}
+header{display:flex;align-items:center;gap:6px;padding:6px 8px;background:var(--panel);
+  border-bottom:1px solid var(--line);flex-wrap:wrap;padding-top:max(6px,env(safe-area-inset-top))}
+header .title{font-weight:600;margin-right:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40vw}
+header .title .dirty{color:var(--accent)}
+button,.btn{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:6px;
+  padding:5px 10px;font-size:13px;cursor:pointer;font-family:inherit;white-space:nowrap}
+button:hover,.btn:hover{border-color:var(--accent)}
+.spacer{flex:1}
+main{flex:1;display:flex;min-height:0}
+#outline{width:220px;border-right:1px solid var(--line);background:var(--panel);overflow:auto;font-size:13px}
+#outline h3{margin:0;padding:8px 10px;font-size:12px;color:var(--dim);font-weight:600;letter-spacing:.04em}
+#outline .item{padding:4px 10px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:ui-monospace,Menlo,Consolas,monospace}
+#outline .item:hover{background:var(--line)}
+#outline .item .k{color:var(--kw);margin-right:5px}
+#outline .item.ns{color:var(--dim)}
+#outline .empty{padding:8px 10px;color:var(--dim)}
+body.no-outline #outline{display:none}
+#wrap{flex:1;position:relative;display:flex;min-width:0;overflow:hidden}
+#gutter{padding:10px 8px 10px 6px;text-align:right;color:var(--dim);background:var(--bg);
+  border-right:1px solid var(--line);user-select:none;overflow:hidden;min-width:44px}
+#gutter div{height:calc(var(--fs) * 1.5);line-height:calc(var(--fs) * 1.5)}
+.code{font-family:"JetBrains Mono","Cascadia Code",ui-monospace,Menlo,Consolas,"D2Coding",monospace;
+  font-size:var(--fs);line-height:calc(var(--fs) * 1.5);tab-size:2;font-variant-ligatures:none}
+#gutter.code{font-size:calc(var(--fs) * .85)}
+#area{flex:1;position:relative;min-width:0}
+#hl,#ta{position:absolute;inset:0;margin:0;padding:10px 14px 50vh 12px;white-space:pre;overflow:auto;border:0}
+#hl{pointer-events:none;color:var(--fg)}
+#ta{background:transparent;color:transparent;caret-color:var(--fg);resize:none;outline:none;-webkit-text-fill-color:transparent}
+#ta::selection{background:rgba(122,162,247,.35)}
+body.wrap #hl,body.wrap #ta{white-space:pre-wrap;word-break:break-all}
+body.wrap #gutter{display:none} body.wrap #marks{display:none}
+.t-kw{color:var(--kw)} .t-tac{color:var(--tac)} .t-ty{color:var(--ty)} .t-str{color:var(--str)}
+.t-num{color:var(--num)} .t-com{color:var(--com);font-style:italic} .t-op{color:var(--op)}
+.t-attr{color:var(--attr)} .t-decl{color:var(--decl);font-weight:600} .t-sorry{color:var(--sorry);text-decoration:underline wavy}
+.t-doc{color:var(--str);opacity:.75;font-style:italic}
+#info{width:360px;border-left:1px solid var(--line);background:var(--panel);overflow:auto;font-size:13px;display:flex;flex-direction:column}
+body.no-info #info{display:none}
+body.web #info .nat{display:none}
+#info section{padding:10px 12px;border-bottom:1px solid var(--line)}
+#info h4{margin:0 0 6px;font-size:12px;color:var(--dim);font-weight:600}
+#verdict{font-weight:600;font-size:14px;padding:10px 12px;border-bottom:1px solid var(--line)}
+#verdict.ok{color:#2ea043;background:rgba(46,160,67,.10)} #verdict.err{color:var(--sorry);background:rgba(255,83,112,.08)}
+#verdict.warn{color:#d29922;background:rgba(210,153,34,.10)} #verdict.busy{color:var(--accent)}
+#verdict small{display:block;font-weight:400;color:var(--dim);margin-top:3px;font-size:12px}
+.goal{font-family:ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;margin:0 0 6px;font-size:calc(var(--fs) * .85);line-height:1.45}
+.goal .turn{color:var(--accent);font-weight:700}
+.goal .case{color:var(--kw)}
+.dg{border-left:3px solid var(--sorry);padding:5px 8px;margin:0 0 6px;background:var(--bg);border-radius:0 6px 6px 0;cursor:pointer}
+.dg.w{border-color:#d29922}.dg.i{border-color:var(--accent)}
+.dg .loc{color:var(--dim);font-size:11px;margin-bottom:2px}
+.dg pre{margin:0;white-space:pre-wrap;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+.muted{color:var(--dim)}
+.btnrow{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+a.btn{text-decoration:none;display:inline-block}
+#marks{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#marks div{position:absolute;left:0;right:0}
+#marks .e{background:rgba(255,83,112,.13);border-bottom:1px dashed rgba(255,83,112,.6)}
+#marks .w{background:rgba(210,153,34,.12)}
+body.stale #marks{opacity:.35}
+#gutter div.e{color:var(--sorry);font-weight:700}
+#gutter div.w{color:#d29922;font-weight:700}
+@media (max-width:900px){#info{position:absolute;right:0;z-index:4;height:100%;width:min(360px,88vw);box-shadow:-4px 0 12px rgba(0,0,0,.3)}}
+#symbar{display:flex;gap:4px;padding:6px;overflow-x:auto;background:var(--panel);border-top:1px solid var(--line);
+  padding-bottom:max(6px,env(safe-area-inset-bottom))}
+#symbar button{font-size:16px;min-width:36px;padding:4px 8px;font-family:ui-monospace,Menlo,Consolas,monospace}
+footer{display:flex;gap:14px;padding:3px 10px;font-size:12px;color:var(--dim);background:var(--panel);border-top:1px solid var(--line)}
+#hint{position:absolute;z-index:5;background:var(--panel);border:1px solid var(--accent);border-radius:6px;padding:3px 8px;
+  font-size:13px;display:none;pointer-events:none;font-family:ui-monospace,Menlo,Consolas,monospace}
+#toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);
+  padding:8px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:10}
+#toast.show{opacity:1}
+#help{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:20}
+#help .box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 20px;max-width:560px;width:92vw;max-height:80vh;overflow:auto;font-size:14px;line-height:1.6}
+#help table{border-collapse:collapse;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+#help td{padding:1px 10px 1px 0}
+@media (max-width:700px){#outline{position:absolute;z-index:4;height:100%;box-shadow:4px 0 12px rgba(0,0,0,.3)}
+  header .title{max-width:60vw} .hide-sm{display:none}}
+</style>
+</head>
+<body class="no-outline no-info">
+<header>
+  <span class="title" id="title">untitled.lean</span>
+  <button id="bNew">새 파일</button>
+  <button id="bJudge">판정기</button>
+  <label class="btn">열기<input type="file" id="fileIn" accept=".lean,.txt,text/plain" hidden></label>
+  <button id="bSave">저장</button>
+  <button id="bCopy" class="hide-sm">복사</button>
+  <button id="bOutline">개요</button>
+  <button id="bCheck" class="primary">검사</button>
+  <button id="bInfo">정보</button>
+  <span class="spacer"></span>
+  <button id="bWrap" class="hide-sm">줄바꿈</button>
+  <button id="bSmaller">A−</button>
+  <button id="bBigger">A+</button>
+  <button id="bTheme">테마</button>
+  <button id="bHelp">?</button>
+</header>
+<main>
+  <nav id="outline"><h3>선언 목록</h3><div id="olist"></div></nav>
+  <div id="wrap">
+    <div id="gutter" class="code"></div>
+    <div id="area">
+      <div id="marks"></div>
+      <pre id="hl" class="code" aria-hidden="true"></pre>
+      <textarea id="ta" class="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea>
+      <div id="hint"></div>
+    </div>
+  </div>
+  <aside id="info">
+    <div id="verdict" class="muted">아직 검사하지 않았습니다</div>
+    <section id="setup" hidden></section>
+    <section class="nat"><h4>커서 위치의 증명 목표</h4><div id="goals" class="muted">검사 후 커서를 증명 안에 두면 목표(⊢)가 보입니다.</div></section>
+    <section class="nat"><h4>메시지</h4><div id="dlist" class="muted">없음</div></section>
+  </aside>
+</main>
+<div id="symbar"></div>
+<footer><span id="pos">1:1</span><span id="stat"></span><span class="spacer"></span><span id="mode"></span></footer>
+<div id="toast"></div>
+<div id="ask" style="position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:30">
+  <div style="background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;max-width:360px;width:90vw;font-size:14px">
+    <div id="askMsg" style="margin-bottom:14px"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button id="askNo">취소</button><button id="askYes" style="border-color:var(--accent);color:var(--accent)">계속</button></div>
+  </div></div>
+<div id="help"><div class="box">
+  <b>Lean 편집기 사용법</b><br>
+  · <b>\</b> 뒤에 약어를 입력하고 <b>스페이스</b>나 <b>Tab</b>을 누르면 유니코드 기호로 바뀝니다 (예: <code>\to</code> → →).<br>
+  · 아래 기호 막대를 눌러도 바로 입력됩니다 (모바일용).<br>
+  · claude.ai 웹 화면에서 <b>저장</b>을 누르면 .lean 파일로 내려받습니다. 내려받기가 안 되는 환경이면 전체 코드를 클립보드에 복사합니다.<br>
+  · <b>Ctrl/⌘+S</b> 저장, <b>Ctrl/⌘+O</b> 열기, <b>Tab</b> 들여쓰기(2칸), <b>Shift+Tab</b> 내어쓰기.<br>
+  · 작성 중인 내용은 이 기기에 자동 보관됩니다.<br>
+  · <b>검사</b>: PC 앱에서는 Lean이 직접 증명을 검사해 오류 줄, 커서 위치의 증명 목표, sorry 여부를 보여 주고 통과/실패를 판정합니다. 휴대폰·웹에서는 공식 Lean 웹 검사기로 코드를 넘깁니다.<br><br>
+  <b>약어 목록</b><table id="abbrTable"></table>
+  <br><button onclick="document.getElementById('help').style.display='none'">닫기</button>
+</div></div>
+
+<script>
+(() => {
+"use strict";
+const $ = id => document.getElementById(id);
+const ta = $("ta"), hl = $("hl"), gutter = $("gutter");
+const store = {
+  get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
+  set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
+};
+
+/* ---------- 유니코드 약어 (Lean 4 VS Code 확장과 동일 계열) ---------- */
+const ABBR = {
+  "to":"→","r":"→","->":"→","l":"←","<-":"←","lr":"↔","iff":"↔","<->":"↔","mapsto":"↦","r=":"⇒","=>":"⇒",
+  "forall":"∀","all":"∀","exists":"∃","ex":"∃","nexists":"∄",
+  "and":"∧","an":"∧","or":"∨","not":"¬","neg":"¬","n":"¬",
+  "lam":"λ","fun":"λ","a":"α","b":"β","g":"γ","d":"δ","e":"ε","eps":"ε","z":"ζ","et":"η","th":"θ","io":"ι",
+  "k":"κ","m":"μ","nu":"ν","xi":"ξ","pi":"π","rh":"ρ","s":"σ","ta":"τ","u":"υ","ph":"φ","phi":"φ","x":"×","ch":"χ","ps":"ψ","o":"ω","om":"ω",
+  "G":"Γ","D":"Δ","Th":"Θ","L":"Λ","Pi":"Π","S":"Σ","Ph":"Φ","Ps":"Ψ","O":"Ω",
+  "N":"ℕ","Z":"ℤ","Q":"ℚ","R":"ℝ","C":"ℂ","nat":"ℕ","int":"ℤ","rat":"ℚ","real":"ℝ","complex":"ℂ",
+  "le":"≤","<=":"≤","ge":"≥",">=":"≥","ne":"≠","neq":"≠","=n":"≠","eq":"=","equiv":"≡","==":"≡","~":"∼","approx":"≈","~~":"≈","cong":"≅","iso":"≃",
+  "in":"∈","notin":"∉","nin":"∉","sub":"⊆","subset":"⊂","sup":"⊇","ss":"⊆","sss":"⊂","inter":"∩","cap":"∩","union":"∪","cup":"∪",
+  "Inter":"⋂","Union":"⋃","bigcap":"⋂","bigcup":"⋃","empty":"∅","emptyset":"∅","compl":"ᶜ","\\":"\\","setminus":"\\",
+  "times":"×","x":"×","cdot":"·",".":"·","circ":"∘","comp":"∘","o.":"∘","sum":"∑","prod":"∏","inf":"⊓","sqcap":"⊓","sqcup":"⊔",
+  "top":"⊤","bot":"⊥","bot":"⊥","vdash":"⊢","|-":"⊢","models":"⊨","infty":"∞","partial":"∂","nabla":"∇","sqrt":"√",
+  "<":"⟨",">":"⟩","langle":"⟨","rangle":"⟩","<<":"«",">>":"»","[[":"⟦","]]":"⟧","norm":"‖","|":"∣","mid":"∣","dvd":"∣",
+  "0":"₀","1":"₁","2":"₂","3":"₃","4":"₄","5":"₅","6":"₆","7":"₇","8":"₈","9":"₉",
+  "^0":"⁰","^1":"¹","^2":"²","^3":"³","^-1":"⁻¹","inv":"⁻¹","-1":"⁻¹","_i":"ᵢ","_n":"ₙ",
+  "oplus":"⊕","otimes":"⊗","+":"⊕","lub":"⊔","glb":"⊓","star":"⋆","bullet":"•","dot":"·","tri":"▸","t":"▸","f<":"↑","up":"↑","uparrow":"↑","down":"↓",
+  "hom":"⟶","iso.":"≅","nat_trans":"⟹","comp.":"≫","gg":"≫","ll":"≪","pm":"±","div":"÷","deg":"°","degree":"°"
+};
+const SYMBAR = ["→","←","↔","∀","∃","λ","¬","∧","∨","≤","≥","≠","≈","∈","∉","⊆","∩","∪","∅","×","∘","·","⟨","⟩","ℕ","ℤ","ℚ","ℝ","ℂ","α","β","γ","ε","δ","π","σ","⊢","↑","⁻¹","₀","₁","₂","²","∑","∏","∞","\\"];
+
+/* ---------- Lean 4 토크나이저 ---------- */
+const KW = new Set(("def theorem lemma example abbrev structure class instance inductive coinductive where namespace section end open import variable variables universe universes fun let have show from by at with match if then else do return for unless mut calc mutual private protected noncomputable partial unsafe deriving extends set_option attribute macro macro_rules syntax notation infix infixl infixr prefix postfix elab elab_rules termination_by decreasing_by in local scoped export opaque axiom axioms instance_priority omit include suffices obtain using λ Π Σ ∀ ∃ try catch finally break continue initialize builtin_initialize declare_syntax_cat nonrec").split(" "));
+const DECL = new Set("def theorem lemma example abbrev structure class instance inductive axiom opaque".split(" "));
+const TAC = new Set(("intro intros exact apply rw rwa rewrite simp simp_all simpa dsimp rfl constructor cases induction rcases rintro obtain use refine refine' linarith nlinarith positivity ring ring_nf field_simp norm_num norm_cast push_cast omega decide native_decide aesop tauto unfold subst contradiction exfalso assumption trivial specialize congr congrArg ext funext left right sorry admit exists existsi split_ifs split by_cases by_contra by_contra! push_neg contrapose contrapose! gcongr calc conv change show generalize revert clear rename_i next case all_goals any_goals first repeat iterate focus done skip exact? apply? simp? rw? hint gcongr? convert exact_mod_cast apply_fun interval_cases fin_cases mono continuity measurability fun_prop bound injection nofun nomatch infer_instance inferInstance haveI letI").split(" "));
+const TY = new Set("Type Prop Sort Nat Int Real Rat Complex Bool String Char List Array Option Fin Set Finset True False Unit Prod Sum Subtype Function Eq Ne HEq Iff And Or Not Decidable IO ℕ ℤ ℚ ℝ ℂ".split(" "));
+const isIdStart = c => /[A-Za-z_À-ɏͰ-Ͽἀ-῿℀-⅏ᵉC-ᵙF]/u.test(c) && c!=="λ" && c!=="Π" && c!=="Σ";
+const isIdRest = c => isIdStart(c) || /[0-9'!?₀-ₜᵢ-ᵪ]/.test(c);
+const esc = s => s.replace(/[&<>]/g, c => c==="&"?"&amp;":c==="<"?"&lt;":"&gt;");
+
+function tokenize(src){
+  const out = []; let i = 0; const n = src.length;
+  let prevKw = "";
+  const push = (cls, s) => out.push(cls ? `<span class="t-${cls}">${esc(s)}</span>` : esc(s));
+  while (i < n){
+    const c = src[i], c2 = src.substr(i,2);
+    if (c2 === "--"){ let j = src.indexOf("\n", i); if (j<0) j=n; push("com", src.slice(i,j)); i=j; continue; }
+    if (c2 === "/-"){
+      const doc = src[i+2] === "-" || src[i+2] === "!";
+      let depth = 1, j = i+2;
+      while (j < n && depth > 0){
+        if (src.substr(j,2)==="/-"){ depth++; j+=2; }
+        else if (src.substr(j,2)==="-/"){ depth--; j+=2; }
+        else j++;
+      }
+      push(doc?"doc":"com", src.slice(i,j)); i=j; continue;
+    }
+    if (c === '"'){
+      let j = i+1; while (j<n && src[j] !== '"'){ if (src[j]==="\\") j++; j++; }
+      j = Math.min(j+1,n); push("str", src.slice(i,j)); i=j; continue;
+    }
+    if (c === "'" && /[^\s']/.test(src[i+1]||"") && (src[i+2]==="'" || (src[i+1]==="\\" && src[i+3]==="'"))){
+      const j = src[i+1]==="\\" ? i+4 : i+3; push("str", src.slice(i,j)); i=j; continue;
+    }
+    if (c2 === "@["){ let j = src.indexOf("]", i); j = j<0 ? n : j+1; push("attr", src.slice(i,j)); i=j; continue; }
+    if (c === "#" && /[a-z]/.test(src[i+1]||"")){ let j=i+1; while(j<n && /[a-z_]/.test(src[j])) j++; push("attr", src.slice(i,j)); i=j; continue; }
+    if (/[0-9]/.test(c)){
+      let j=i; if (src.substr(i,2).match(/0[xb]/i)) j+=2;
+      while (j<n && /[0-9a-fA-F_.]/.test(src[j]) && !(src[j]==="." && !/[0-9]/.test(src[j+1]||""))) j++;
+      push("num", src.slice(i,j)); i=j; continue;
+    }
+    if (c === "«"){ let j = src.indexOf("»", i); j = j<0?n:j+1; push(prevKw?"decl":"", src.slice(i,j)); prevKw=""; i=j; continue; }
+    if (isIdStart(c)){
+      let j=i+1;
+      while (j<n && (isIdRest(src[j]) || (src[j]==="." && j+1<n && isIdStart(src[j+1])))) j++;
+      const w = src.slice(i,j);
+      if (w === "sorry" || w === "admit") push("sorry", w);
+      else if (prevKw){ push("decl", w); prevKw=""; }
+      else if (KW.has(w)){ push("kw", w); if (DECL.has(w)) prevKw = w; }
+      else if (TAC.has(w)) push("tac", w);
+      else if (TY.has(w) || TY.has(w.split(".")[0])) push("ty", w);
+      else push("", w);
+      i=j; continue;
+    }
+    if ("λΠΣ∀∃".includes(c)){ push("kw", c); i++; continue; }
+    if ("ℕℤℚℝℂ".includes(c)){ push("ty", c); i++; continue; }
+    if (/[→←↔⇒∧∨¬≤≥≠≈≡∈∉⊆⊂⊇∩∪∘×·⟨⟩⊢:=<>+\-*/^|&%$!?∣⁻¹▸↑∑∏⊓⊔⊤⊥∅]/.test(c)){
+      let j=i+1; while (j<n && /[=<>:+\-*/|&>]/.test(src[j]) && c!=="⟨" && c!=="⟩") j++;
+      push("op", src.slice(i,j)); i=j; continue;
+    }
+    if (!/\s/.test(c)) prevKw = prevKw && (c==="(" || c==="{" || c==="[") ? "" : prevKw;
+    push("", c); i++;
+  }
+  return out.join("");
+}
+
+/* ---------- 렌더링 ---------- */
+let lastLines = 0;
+function render(){
+  const v = ta.value;
+  hl.innerHTML = tokenize(v) + "\n";
+  const lines = v.split("\n").length;
+  if (lines !== lastLines){
+    let h = ""; for (let k=1;k<=lines;k++) h += `<div>${k}</div>`;
+    gutter.innerHTML = h + `<div style="height:50vh"></div>`; lastLines = lines;
+  }
+  syncScroll(); updateOutline(); updateStatus();
+  if (typeof applyMarks === "function") applyMarks();
+}
+function syncScroll(){ hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft; gutter.scrollTop = ta.scrollTop; }
+ta.addEventListener("scroll", syncScroll);
+
+function updateStatus(){
+  const v = ta.value, p = ta.selectionStart;
+  const before = v.slice(0,p); const ln = before.split("\n").length; const col = p - before.lastIndexOf("\n");
+  $("pos").textContent = `${ln}:${col}`;
+  const sorries = (v.replace(/\/-[\s\S]*?-\//g,"").replace(/--.*$/gm,"").match(/\bsorry\b/g)||[]).length;
+  $("stat").textContent = `${v.split("\n").length}줄` + (sorries ? ` · sorry ${sorries}개` : "");
+}
+ta.addEventListener("keyup", updateStatus); ta.addEventListener("click", updateStatus);
+
+function updateOutline(){
+  if (document.body.classList.contains("no-outline")) return;
+  const re = /^[ \t]*(?:@\[[^\]]*\]\s*)?(?:(?:private|protected|noncomputable|partial|unsafe|nonrec)\s+)*(theorem|lemma|def|abbrev|structure|class|instance|inductive|example|axiom|opaque|namespace|section)\b[ \t]*([^\s:({\[]*)/gm;
+  const v = ta.value; let m, html = "";
+  while ((m = re.exec(v))){
+    const line = v.slice(0, m.index).split("\n").length;
+    const ns = m[1]==="namespace" || m[1]==="section";
+    html += `<div class="item${ns?" ns":""}" data-line="${line}"><span class="k">${m[1]}</span>${esc(m[2]||"")}</div>`;
+  }
+  $("olist").innerHTML = html || `<div class="empty">선언이 없습니다</div>`;
+}
+$("olist").addEventListener("click", e => {
+  const it = e.target.closest(".item"); if (!it) return;
+  gotoLine(+it.dataset.line);
+  if (innerWidth <= 700) toggleOutline(false);
+});
+function gotoLine(line, col=0){
+  const lines = ta.value.split("\n"); let p = 0;
+  for (let k=0;k<line-1;k++) p += lines[k].length + 1;
+  p += Math.min(col, (lines[line-1]||"").length);
+  ta.focus(); ta.setSelectionRange(p,p);
+  const lh = parseFloat(getComputedStyle(ta).lineHeight);
+  ta.scrollTop = Math.max(0,(line-4)*lh); syncScroll(); updateStatus();
+}
+
+/* ---------- 편집 동작 ---------- */
+function insertText(text, delBefore=0){
+  ta.focus();
+  const s = ta.selectionStart - delBefore, e = ta.selectionEnd;
+  ta.setSelectionRange(s, e);
+  // execCommand 로 실행 취소(Ctrl+Z) 기록 유지
+  if (!document.execCommand || !document.execCommand("insertText", false, text)){
+    ta.setRangeText(text, s, e, "end");
+  }
+  onChange();
+}
+function pendingAbbr(){
+  const p = ta.selectionStart; const before = ta.value.slice(Math.max(0,p-12), p);
+  const m = before.match(/\\([^\s\\]*)$/) || before.match(/\\(\\)$/);
+  return m ? m[1] : null;
+}
+function tryExpand(){
+  const a = pendingAbbr(); if (a === null || !(a in ABBR)) return false;
+  insertText(ABBR[a], a.length + 1); return true;
+}
+const hint = $("hint");
+function showHint(){
+  const a = pendingAbbr();
+  if (a === null || a === ""){ hint.style.display="none"; return; }
+  const cand = Object.keys(ABBR).filter(k => k.startsWith(a)).slice(0,6);
+  if (!cand.length){ hint.style.display="none"; return; }
+  hint.textContent = cand.map(k => `\\${k} ${ABBR[k]}`).join("   ");
+  const v = ta.value.slice(0, ta.selectionStart); const ln = v.split("\n").length;
+  const lh = parseFloat(getComputedStyle(ta).lineHeight);
+  hint.style.top = Math.min(ta.clientHeight-30, 10 + ln*lh - ta.scrollTop + 4) + "px";
+  hint.style.left = "40px"; hint.style.display = "block";
+}
+
+ta.addEventListener("keydown", e => {
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key.toLowerCase()==="s"){ e.preventDefault(); save(); return; }
+  if (mod && e.key.toLowerCase()==="o"){ e.preventDefault(); $("fileIn").click(); return; }
+  if (e.key === "Tab"){
+    e.preventDefault();
+    if (!e.shiftKey && tryExpand()) return;
+    indent(e.shiftKey); return;
+  }
+  if (e.key === " " && !e.isComposing){ if (tryExpand()){ e.preventDefault(); insertText(" "); } return; }
+  if (",;)]}".includes(e.key) && e.key.length===1 && !e.isComposing){ tryExpand(); }
+  if (e.key === "Enter" && !e.isComposing){
+    tryExpand();
+    e.preventDefault();
+    const p = ta.selectionStart, ls = ta.value.lastIndexOf("\n", p-1)+1;
+    const line = ta.value.slice(ls, p); let ind = line.match(/^[ \t]*/)[0];
+    if (/(:=\s*by|\bby|:=|\bwhere|\bdo|=>|\bthen|\belse)\s*$/.test(line)) ind += "  ";
+    insertText("\n" + ind); return;
+  }
+  const pairs = {"(":")","[":"]","{":"}","⟨":"⟩"};
+  if (pairs[e.key] && ta.selectionStart !== ta.selectionEnd){
+    e.preventDefault(); const sel = ta.value.slice(ta.selectionStart, ta.selectionEnd);
+    insertText(e.key + sel + pairs[e.key]); return;
+  }
+  if (e.key === "Escape") hint.style.display = "none";
+});
+// 모바일 키보드 등 keydown 이 오지 않는 경우 대비
+ta.addEventListener("input", e => {
+  if (e.inputType === "insertText" && (e.data === " ") ){
+    const p = ta.selectionStart;
+    const before = ta.value.slice(Math.max(0,p-13), p-1);
+    const m = before.match(/\\([^\s\\]+)$/);
+    if (m && m[1] in ABBR){
+      ta.setRangeText(ABBR[m[1]] + " ", p - m[1].length - 2, p, "end");
+    }
+  }
+  onChange(); showHint();
+});
+function indent(out){
+  const v = ta.value; let s = ta.selectionStart, e = ta.selectionEnd;
+  const ls = v.lastIndexOf("\n", s-1)+1;
+  if (s === e && !out){ insertText("  "); return; }
+  const le = v.indexOf("\n", e - (e>s && v[e-1]==="\n" ? 1:0)); const end = le<0 ? v.length : le;
+  const block = v.slice(ls, end);
+  const nb = block.split("\n").map(l => out ? l.replace(/^ {1,2}|^\t/, "") : "  " + l).join("\n");
+  ta.setSelectionRange(ls, end);
+  if (!document.execCommand("insertText", false, nb)) ta.setRangeText(nb, ls, end, "end");
+  ta.setSelectionRange(ls, ls + nb.length); onChange();
+}
+
+/* ---------- 확인 대화상자 (sandbox 에서 브라우저 확인창 차단 대비) ---------- */
+const SANDBOXED = (() => { try { return window.self !== window.top; } catch(e){ return true; } })();
+function ask(msg){
+  return new Promise(res => {
+    const d = $("ask"); $("askMsg").textContent = msg; d.style.display = "flex";
+    const done = v => { d.style.display = "none"; $("askYes").onclick = $("askNo").onclick = null; res(v); };
+    $("askYes").onclick = () => done(true); $("askNo").onclick = () => done(false);
+  });
+}
+async function copyAll(){
+  try { await navigator.clipboard.writeText(ta.value); toast("전체 코드를 클립보드에 복사했습니다"); return true; }
+  catch(e){ ta.focus(); ta.select(); try { if (document.execCommand("copy")){ toast("전체 코드를 복사했습니다"); return true; } } catch(_){} toast("복사 실패 — 전체 선택됨, 직접 복사하세요"); return false; }
+}
+
+/* ---------- 파일 ---------- */
+let fileName = store.get("lean.name") || "untitled.lean";
+let dirty = false;
+let nativePath = null; // exe 모드에서 연 파일 경로
+let saveTimer = null;
+function onChange(){
+  render();
+  if (typeof checkedText !== "undefined" && checkedText !== null){
+    document.body.classList.toggle("stale", ta.value !== checkedText);
+    if (NATIVE && leanStatus && leanStatus.installed && ta.value !== checkedText)
+      setVerdict("busy", autoOn() ? "수정됨: 잠시 후 다시 검사합니다" : "수정됨: [검사]를 눌러 확인하세요", "");
+  }
+  if (typeof scheduleCheck === "function") scheduleCheck(900);
+  if (!dirty){ dirty = true; setTitle(); }
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { store.set("lean.text", ta.value); store.set("lean.name", fileName); }, 400);
+}
+function setTitle(){
+  $("title").innerHTML = esc(fileName) + (dirty ? ' <span class="dirty">●</span>' : "");
+  document.title = (dirty?"● ":"") + fileName + " — Lean 편집기";
+}
+function load(text, name, path=null){
+  ta.value = text.replace(/\r\n/g, "\n"); fileName = name || "untitled.lean"; nativePath = path;
+  dirty = false; lastLines = 0; setTitle(); render();
+  ta.scrollTop = 0; ta.setSelectionRange(0,0);
+  store.set("lean.text", ta.value); store.set("lean.name", fileName);
+  if (typeof lastResult !== "undefined"){ lastResult = null; checkedText = null; renderDiags([]); if (NATIVE) setVerdict("muted","아직 검사하지 않았습니다",""); else setVerdict("muted","휴대폰·웹에서는 Lean 웹 검사기로 검사합니다","아래 버튼을 누르면 지금 코드가 그대로 열립니다"); $("goals").className="muted"; $("goals").textContent="검사 후 커서를 증명 안에 두면 목표(⊢)가 보입니다."; if (NATIVE) scheduleCheck(300); }
+}
+$("fileIn").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (dirty && !(await ask("저장하지 않은 변경 내용이 사라집니다. 계속할까요?"))){ e.target.value=""; return; }
+  load(await f.text(), f.name); toast(`${f.name} 열림`); e.target.value = "";
+});
+$("bJudge").onclick = async () => {
+  if (dirty && !(await ask("저장하지 않은 변경 내용이 사라집니다. 판정기 예제를 열까요?"))) return;
+  load(JUDGE, "판정기.lean"); toast("판정기 예제를 열었습니다 — 검사 결과가 #eval 줄에 나옵니다");
+};
+$("bNew").onclick = async () => {
+  if (dirty && !(await ask("저장하지 않은 변경 내용이 사라집니다. 계속할까요?"))) return;
+  load("", "untitled.lean");
+};
+async function save(){
+  if (BRIDGE && BRIDGE.save) { BRIDGE.save(fileName, ta.value); dirty = false; setTitle(); return; }
+  if (window.__NATIVE__ && nativePath){
+    try {
+      const r = await api("/api/save", {method:"POST", headers:{"Content-Type":"text/plain; charset=utf-8"}, body: ta.value});
+      if (!r.ok) throw new Error(await r.text());
+      dirty = false; setTitle(); toast("저장됨: " + nativePath); return;
+    } catch(err){ toast("저장 실패: " + err.message); return; }
+  }
+  if (SANDBOXED){
+    try {
+      const dl = window.claude && window.claude.use ? await window.claude.use("downloads") : null;
+      if (dl){ await dl.save({filename: fileName, data: ta.value}); dirty=false; setTitle(); toast(fileName + " 저장됨"); return; }
+    } catch(err){ if (err && /cancel|declin|abort/i.test(String(err.code||err.message))) return; }
+    if (await copyAll()) { dirty=false; setTitle(); }
+    return;
+  }
+  const blob = new Blob([ta.value], {type:"text/plain;charset=utf-8"});
+  const file = new File([blob], fileName, {type:"text/plain"});
+  // 모바일: 공유 시트(파일 앱에 저장 등)
+  if (navigator.canShare && navigator.canShare({files:[file]}) && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)){
+    try { await navigator.share({files:[file], title:fileName}); dirty=false; setTitle(); return; } catch(e){ if (e.name==="AbortError") return; }
+  }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = fileName;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+  dirty = false; setTitle(); toast(fileName + " 다운로드됨");
+}
+$("bSave").onclick = save;
+$("bCopy").onclick = copyAll;
+
+// 드래그 앤 드롭
+addEventListener("dragover", e => e.preventDefault());
+addEventListener("drop", async e => {
+  e.preventDefault(); const f = e.dataTransfer.files[0]; if (!f) return;
+  if (dirty && !(await ask("저장하지 않은 변경 내용이 사라집니다. 계속할까요?"))) return;
+  load(await f.text(), f.name);
+});
+addEventListener("beforeunload", e => { if (dirty && nativePath){ e.preventDefault(); e.returnValue=""; } });
+
+/* ---------- 보기 옵션 ---------- */
+function toggleOutline(force){
+  const on = document.body.classList.toggle("no-outline", force === undefined ? undefined : !force);
+  store.set("lean.outline", on ? "0" : "1"); updateOutline();
+}
+$("bOutline").onclick = () => toggleOutline();
+$("bWrap").onclick = () => { const on = document.body.classList.toggle("wrap"); ta.setAttribute("wrap", on?"soft":"off"); store.set("lean.wrap", on?"1":"0"); };
+let fs = +(store.get("lean.fs") || (innerWidth<700 ? 14 : 15));
+function setFs(v){ fs = Math.max(10, Math.min(28, v)); document.documentElement.style.setProperty("--fs", fs+"px"); store.set("lean.fs", fs); lastLines=0; render(); }
+$("bSmaller").onclick = () => setFs(fs-1); $("bBigger").onclick = () => setFs(fs+1);
+$("bTheme").onclick = () => { const on = document.body.classList.toggle("light"); store.set("lean.theme", on?"light":"dark"); };
+$("bHelp").onclick = () => { $("help").style.display = "flex"; };
+$("help").onclick = e => { if (e.target.id === "help") e.currentTarget.style.display = "none"; };
+
+const sb = $("symbar");
+SYMBAR.forEach(s => { const b = document.createElement("button"); b.textContent = s; b.type="button";
+  b.addEventListener("mousedown", e => e.preventDefault());
+  b.onclick = () => insertText(s); sb.appendChild(b); });
+const seen = {}; let rows = "";
+Object.entries(ABBR).forEach(([k,v]) => { (seen[v] = seen[v] || []).push("\\"+k); });
+Object.entries(seen).forEach(([v,ks]) => rows += `<tr><td>${esc(v)}</td><td>${esc(ks.join("  "))}</td></tr>`);
+$("abbrTable").innerHTML = rows;
+
+let tt; function toast(m){ const t=$("toast"); t.textContent=m; t.classList.add("show"); clearTimeout(tt); tt=setTimeout(()=>t.classList.remove("show"),2200); }
+
+/* ---------- API (PC 서버 또는 안드로이드 브리지) ---------- */
+const BRIDGE = window.LeanJBridge;
+let bridgeSeq = 0; const bridgeWait = {};
+window.__bridgeResolve = (id, status, body) => {
+  const r = bridgeWait[id]; delete bridgeWait[id];
+  if (r) r({ ok: status < 400, status, json: async () => JSON.parse(body || "{}"), text: async () => body || "" });
+};
+function api(path, opts = {}) {
+  if (BRIDGE) return new Promise(res => { const id = ++bridgeSeq; bridgeWait[id] = res; BRIDGE.call(id, path, opts.body || ""); });
+  return fetch(path, opts);
+}
+
+/* ---------- Lean 검증 ---------- */
+const NATIVE = !!window.__NATIVE__;
+const PADTOP = 10;
+let leanStatus = null, lastResult = null, checkedText = null, checking = false, recheck = false;
+let checkTimer = null, goalTimer = null, pollTimer = null;
+const lineH = () => parseFloat(getComputedStyle(ta).lineHeight);
+const marks = $("marks"); const marksIn = document.createElement("div"); marks.appendChild(marksIn);
+
+function setVerdict(cls, main, sub){
+  const v = $("verdict"); v.className = cls;
+  v.innerHTML = esc(main) + (sub ? `<small>${esc(sub)}</small>` : "");
+  $("mode").textContent = main;
+}
+function showInfo(on){ document.body.classList.toggle("no-info", !on); store.set("lean.info", on ? "1" : "0"); }
+$("bInfo").onclick = () => showInfo(document.body.classList.contains("no-info"));
+
+const WEB_URL = () => "https://live.lean-lang.org/#code=" + encodeURIComponent(ta.value);
+
+async function refreshStatus(){
+  if (!NATIVE) return null;
+  try { leanStatus = await (await api("/api/lean/status")).json(); } catch(e){ leanStatus = null; }
+  renderSetup(); return leanStatus;
+}
+function renderSetup(){
+  const el = $("setup"); el.hidden = false;
+  if (!NATIVE){
+    el.innerHTML = `<h4>검증 방식</h4><div>휴대폰·웹에서는 Lean을 직접 실행할 수 없어서, 공식 Lean 웹 검사기(live.lean-lang.org)에 지금 코드를 그대로 넘겨 검사합니다. 그곳에서 오류·증명 목표를 볼 수 있고 Mathlib도 쓸 수 있습니다.</div>
+      <div class="btnrow"><a class="btn primary" id="webLink" target="_blank" rel="noopener" href="#">Lean 웹 검사기에서 검사 ↗</a></div>
+      <div class="muted" style="margin-top:6px">PC에서는 LeanEditor.exe를 쓰면 이 화면 안에서 바로 검증됩니다.</div>`;
+    const a = $("webLink"); const upd = () => { a.href = WEB_URL(); };
+    a.addEventListener("pointerdown", upd); a.addEventListener("focus", upd); a.addEventListener("click", upd); upd();
+    return;
+  }
+  const st = leanStatus;
+  if (!st){ el.innerHTML = `<div class="muted">상태를 확인할 수 없습니다.</div>`; return; }
+  if (!st.installed){
+    el.innerHTML = `<h4>Lean 설치 필요</h4><div>이 PC에는 아직 Lean이 없습니다. <b>Lean 설치</b>를 누르면 Lean 공식 설치 도구(elan)가 새 창에서 실행됩니다. 보통 1~3분 걸리고, 끝나면 자동으로 검사합니다.${st.java === false ? "" : ""}</div>
+      <div class="muted" style="margin-top:6px">Java 가 설치되어 있으면 설치 없이 LeanJ(오프라인 검사기)로 바로 검사합니다.</div>
+      <div class="btnrow"><button class="primary" id="bInstall">Lean 설치</button><button id="bRe">다시 확인</button></div>`;
+    $("bInstall").onclick = installLean; $("bRe").onclick = async () => { await refreshStatus(); if (leanStatus && leanStatus.installed) runCheck(); };
+    return;
+  }
+  if (st.engine === "leanj") {
+    el.innerHTML = `<h4>${esc(st.version || "LeanJ")}</h4><div><b>LeanJ</b>는 Lean 4 의 커널·엘라보레이터·전술을 Java 로 다시 구현한 검사기입니다. 인터넷 없이 이 기기 안에서 증명을 검사합니다.
+      <div class="muted" style="margin-top:6px">Mathlib 은 없고 Nat·논리·List 기본 정리만 있습니다. 결과가 실제 Lean 과 다를 수 있으니, 최종 확인은 Lean 이나 live.lean-lang.org 에서 하세요.</div></div>
+      <div class="btnrow"><label style="display:flex;align-items:center;gap:5px;font-size:12px"><input type="checkbox" id="cbAuto" ${autoOn()?"checked":""}> 입력하면 자동 검사</label>
+      <a class="btn" target="_blank" rel="noopener" id="webLink2" href="#">Lean 웹 검사기로 교차 확인 ↗</a></div>`;
+    $("cbAuto").onchange = e => store.set("lean.auto", e.target.checked ? "1" : "0");
+    const a2 = $("webLink2"); const upd = () => { a2.href = WEB_URL(); }; a2.addEventListener("pointerdown", upd); a2.addEventListener("click", upd); upd();
+    return;
+  }
+  let env;
+  if (st.project) env = `프로젝트 <b>${esc(st.project)}</b>의 설정(lake)으로 검사합니다.`;
+  else if (st.mathlib) env = `Mathlib 작업 공간이 준비되어 있어 <code>import Mathlib</code>도 검사됩니다.`;
+  else env = `기본 Lean으로 검사합니다. <code>import Mathlib</code> 코드를 검사하려면 <b>Mathlib 준비</b>가 한 번 필요합니다 (수 GB 내려받기, 10분 이상).`;
+  el.innerHTML = `<h4>Lean ${esc(st.version || "")}</h4><div>${env}</div>
+    <div class="btnrow">${!st.project && !st.mathlib ? '<button id="bMathlib">Mathlib 준비</button>' : ''}
+    <label style="display:flex;align-items:center;gap:5px;font-size:12px"><input type="checkbox" id="cbAuto" ${autoOn()?"checked":""}> 입력하면 자동 검사</label></div>`;
+  if ($("bMathlib")) $("bMathlib").onclick = setupMathlib;
+  $("cbAuto").onchange = e => store.set("lean.auto", e.target.checked ? "1" : "0");
+}
+const autoOn = () => store.get("lean.auto") !== "0";
+
+async function installLean(){
+  try { const r = await api("/api/lean/install", {method:"POST"}); if (!r.ok) throw new Error(await r.text()); }
+  catch(e){ toast("설치 창을 열지 못했습니다: " + e.message); return; }
+  toast("설치 창이 열렸습니다. 끝날 때까지 기다려 주세요");
+  setVerdict("busy", "Lean 설치를 기다리는 중…", "설치 창이 닫히거나 '설치가 끝났습니다'가 보이면 자동으로 이어집니다");
+  pollUntil(st => st.installed, () => { toast("Lean 설치 완료"); runCheck(); });
+}
+async function setupMathlib(){
+  try { const r = await api("/api/lean/mathlib", {method:"POST"}); if (!r.ok) throw new Error(await r.text()); }
+  catch(e){ toast("실행 실패: " + e.message); return; }
+  toast("Mathlib 준비 창이 열렸습니다 (시간이 오래 걸립니다)");
+  pollUntil(st => st.mathlib, () => { toast("Mathlib 준비 완료"); runCheck(); });
+}
+function pollUntil(cond, then){
+  clearInterval(pollTimer); const t0 = Date.now();
+  pollTimer = setInterval(async () => {
+    const st = await refreshStatus();
+    if (st && cond(st)){ clearInterval(pollTimer); then(); }
+    else if (Date.now() - t0 > 60*60*1000) clearInterval(pollTimer);
+  }, 5000);
+}
+
+async function runCheck(){
+  if (!NATIVE){ showInfo(true); const a = $("webLink"); if (a){ a.href = WEB_URL(); } return; }
+  if (!leanStatus || !leanStatus.installed){
+    await refreshStatus();
+    if (!leanStatus || !leanStatus.installed){ showInfo(true); setVerdict("warn", "Lean이 설치되어 있지 않습니다", "오른쪽의 'Lean 설치'를 눌러 주세요"); return; }
+  }
+  if (checking){ recheck = true; return; }
+  clearTimeout(checkTimer);
+  checking = true; const text = ta.value;
+  setVerdict("busy", "Lean이 검사하는 중…", "처음 검사할 때와 import가 바뀔 때는 더 오래 걸립니다");
+  try {
+    const r = await api("/api/check", {method:"POST", headers:{"Content-Type":"text/plain; charset=utf-8"}, body:text});
+    const j = await r.json();
+    lastResult = j; checkedText = text; showResult(j);
+  } catch(e){ setVerdict("err", "검사 요청 실패", e.message); }
+  checking = false;
+  if (recheck || ta.value !== checkedText){ recheck = false; if (ta.value !== checkedText) scheduleCheck(200); }
+  else requestGoal();
+}
+$("bCheck").onclick = runCheck;
+
+function scheduleCheck(ms){
+  clearTimeout(checkTimer);
+  if (!NATIVE || !leanStatus || !leanStatus.installed || !autoOn()) return;
+  checkTimer = setTimeout(runCheck, ms);
+}
+
+function isSorry(d){ return d.severity === 2 && /declaration uses 'sorry'/.test(d.message); }
+function showResult(j){
+  const fresh = ta.value === checkedText;
+  document.body.classList.toggle("stale", !fresh);
+  if (j.error){
+    setVerdict("err", "검사할 수 없습니다", j.error);
+    renderDiags([]); return;
+  }
+  const ds = j.diagnostics || [];
+  const errs = ds.filter(d => d.severity === 1).length;
+  const sorr = ds.filter(isSorry).length;
+  const warns = ds.filter(d => d.severity === 2 && !isSorry(d)).length;
+  const isJ = leanStatus && leanStatus.engine === "leanj";
+  const meta = `${isJ ? leanStatus.version : "Lean " + (leanStatus && leanStatus.version || "")} · ${(j.ms/1000).toFixed(1)}초` + (isJ ? "" : ` · ${j.mode}`);
+  if (!j.done && !errs) setVerdict("busy", "검사가 제한 시간 안에 끝나지 않았습니다", "지금까지의 결과만 표시합니다 · " + meta);
+  else if (errs) setVerdict("err", `✗ 검증 실패: 오류 ${errs}개` + (sorr ? `, sorry ${sorr}곳` : ""), meta);
+  else if (sorr) setVerdict("warn", `△ 미완성: sorry ${sorr}곳`, "오류는 없지만 sorry가 남아 있어 증명이 끝나지 않았습니다 · " + meta);
+  else setVerdict("ok", isJ ? "✓ 검증 통과: LeanJ 커널이 모든 증명을 확인했습니다" : "✓ 검증 통과: 모든 증명이 Lean에서 확인되었습니다", (warns ? `경고 ${warns}개 · ` : "") + meta);
+  renderDiags(ds);
+}
+function renderDiags(ds){
+  const list = [...ds].sort((a,b) => a.line - b.line || a.col - b.col);
+  $("dlist").className = list.length ? "" : "muted";
+  $("dlist").innerHTML = list.length ? list.map(d => {
+    const c = d.severity === 1 ? "" : d.severity === 2 ? " w" : " i";
+    const kind = d.severity === 1 ? "오류" : d.severity === 2 ? "경고" : "정보";
+    return `<div class="dg${c}" data-line="${d.line}" data-col="${d.col}"><div class="loc">${kind} · ${d.line+1}:${d.col+1}</div><pre>${esc(d.message)}</pre></div>`;
+  }).join("") : "없음";
+  applyMarks();
+}
+$("dlist").addEventListener("click", e => {
+  const it = e.target.closest(".dg"); if (!it) return;
+  gotoLine(+it.dataset.line + 1, +it.dataset.col);
+});
+function applyMarks(){
+  const ds = (lastResult && lastResult.diagnostics) || [];
+  const lh = lineH(); let h = "";
+  const gdivs = gutter.children;
+  for (const g of gdivs) g.classList.remove("e","w");
+  for (const d of ds){
+    if (d.severity > 2) continue;
+    let end = d.endLine; if (d.endCol === 0 && end > d.line) end--;
+    end = Math.min(end, d.line + 8);
+    const cls = d.severity === 1 ? "e" : "w";
+    h += `<div class="${cls}" style="top:${PADTOP + d.line*lh}px;height:${(end-d.line+1)*lh}px"></div>`;
+    const g = gdivs[d.line]; if (g && !(cls === "w" && g.classList.contains("e"))) { g.classList.remove("w"); g.classList.add(cls); }
+  }
+  marksIn.innerHTML = h; syncMarks();
+}
+function syncMarks(){ marksIn.style.transform = `translate(${-ta.scrollLeft}px,${-ta.scrollTop}px)`; }
+ta.addEventListener("scroll", syncMarks);
+
+function cursorLC(){
+  const p = ta.selectionStart, v = ta.value;
+  const ls = v.lastIndexOf("\n", p-1) + 1;
+  return { line: v.slice(0, ls).split("\n").length - 1, col: p - ls }; // col: UTF-16 (LSP 와 동일)
+}
+function requestGoal(){
+  clearTimeout(goalTimer);
+  goalTimer = setTimeout(async () => {
+    if (!NATIVE || !lastResult || lastResult.error || ta.value !== checkedText) return;
+    const q = cursorLC();
+    try {
+      const j = await (await api("/api/goal", {method:"POST", body: JSON.stringify(q)})).json();
+      if (ta.value !== checkedText) return;
+      const goals = j.goals || [];
+      const el = $("goals");
+      if (goals.length){
+        el.className = "";
+        el.innerHTML = `<div class="muted" style="margin-bottom:4px">${goals.length}개의 목표</div>` + goals.map(g =>
+          `<pre class="goal">${esc(g).replace(/^(case .*)$/m, '<span class="case">$1</span>').replace(/⊢/g, '<span class="turn">⊢</span>')}</pre>`).join("");
+      } else if (j.goals && !goals.length){
+        el.className = "muted"; el.innerHTML = "이 위치에서는 <b>목표가 모두 해결</b>되었습니다 (No goals).";
+      } else if (j.termGoal){
+        el.className = ""; el.innerHTML = `<div class="muted" style="margin-bottom:4px">기대하는 타입</div><pre class="goal">${esc(j.termGoal).replace(/⊢/g,'<span class="turn">⊢</span>')}</pre>`;
+      } else { el.className = "muted"; el.textContent = j.error || "이 위치에는 증명 목표가 없습니다. 커서를 by 블록 안에 두세요."; }
+    } catch(e){}
+  }, 250);
+}
+["keyup","click","touchend"].forEach(ev => ta.addEventListener(ev, requestGoal));
+
+/* ---------- 시작 ---------- */
+const JUDGE = `/-! # 판정기
+  for 미분연산자 → 점화식을 넣는다
+  if 독립시행   → 매개변수(적분구간)를 낳는다
+  try           → 값의 구간이 허용범위와 서로소인지로 증명·반례·미결을 가른다
+  except        → 입력·설정이 틀린 경우만 (거부)
+  결과는 증명·반례·미결·거부 네 가지이고 모두 값입니다. 미결이면 N을 늘려 다시 물으세요.
+  [검사]를 누르면 아래 #eval 줄 옆에 결과가 나옵니다. 숫자를 바꿔 보세요. -/
+
+/-- 정확한 유리수 (분자 num, 분모 den). 부동소수점이 없어 판정이 엄밀하다 -/
+structure Q where
+  num : Int
+  den : Nat
+deriving Repr, Inhabited
+
+def Q.ofNat (n : Nat) : Q := ⟨n, 1⟩
+def Q.add (a b : Q) : Q := ⟨a.num * b.den + b.num * a.den, a.den * b.den⟩
+def Q.mul (a b : Q) : Q := ⟨a.num * b.num, a.den * b.den⟩
+def Q.pow (a : Q) : Nat → Q
+  | 0 => ⟨1, 1⟩
+  | n + 1 => (a.pow n).mul a
+def Q.lt (a b : Q) : Bool := a.num * b.den < b.num * a.den
+def Q.le (a b : Q) : Bool := a.num * b.den ≤ b.num * a.den
+
+/-- 미분연산자 u' = c·u -/
+structure Op where
+  name : String
+  c : Q
+
+/-- 독립시행: 적분구간 [0, T] 를 N 칸으로 → 매개변수 h = T/N -/
+structure Trial where
+  T : Nat
+  N : Nat
+
+/-- 구간 [lo, hi] -/
+structure Iv where
+  lo : Q
+  hi : Q
+deriving Repr, Inhabited
+
+/-- 결과 네 가지. 모두 값이다 -/
+inductive Verdict where
+  | proved (who : String) (iv : Iv)      -- 구간 ⊂ 허용범위
+  | refuted (who : String) (iv : Iv)     -- 구간 ∩ 허용범위 = ∅
+  | undecided (who : String) (iv : Iv)   -- 경계에 걸침: 판정할 수 없음 (N을 늘려 다시 묻는다)
+  | rejected (why : String)              -- 입력·설정이 틀림
+deriving Repr
+
+/-- 점화식이 참값 u0·e^(cT) 를 가두는 구간.
+    x = h·c 일 때 1 + x ≤ e^x ≤ 1/(1 − x)  (1 + x ≥ 0, x < 1)
+    → 명시적 오일러 (1 + x)^N 이 아래 끝, 암시적 오일러 1/(1 − x)^N 이 위 끝 -/
+def enclose (h c u0 : Q) (N : Nat) : Except String Iv := do
+  if N = 0 then throw "N = 0: 적분구간을 만들 수 없음"
+  if u0.num ≤ 0 then throw "u0 > 0 이어야 함"
+  let x := h.mul c
+  if x.num + x.den < 0 then throw "1 + h·c < 0: N을 늘려야 함"
+  if x.num ≥ x.den then throw "h·c ≥ 1: N을 늘려야 함"
+  let lower : Q := ⟨x.den + x.num, x.den⟩      -- 1 + x
+  let upper : Q := ⟨x.den, (x.den - x.num).toNat⟩  -- 1/(1 − x)
+  return ⟨(lower.pow N).mul u0, (upper.pow N).mul u0⟩
+
+/-- 분류: 구간과 허용범위가 서로소인가 (두 집합이 겹치는가). 갈래는 표가 정한다 -/
+def classify (range : Iv) (who : String) (iv : Iv) : Verdict :=
+  let inside := range.lo.le iv.lo && iv.hi.le range.hi    -- 안: 구간 ⊂ 범위
+  let outside := iv.hi.lt range.lo || range.hi.lt iv.lo   -- 밖: 구간 ∩ 범위 = ∅
+  match (if inside then 1 else 0) + 2 * (if outside then 1 else 0) with   -- 표[안 + 2·밖]
+  | 1 => .proved who iv
+  | 2 => .refuted who iv
+  | _ => .undecided who iv
+
+/-- 판정 -/
+def judge (ops : List Op) (t : Trial) (u0 : Q) (range : Iv) : List Verdict := Id.run do
+  -- if 독립시행: 매개변수(적분구간)를 낳는다
+  let h : Q := ⟨t.T, t.N⟩
+  let mut out := []
+  -- for 미분연산자: 점화식을 넣는다
+  for L in ops do
+    let v := match enclose h L.c u0 t.N with
+      | .ok iv => classify range L.name iv   -- try: 갈래는 결과 타입이 정한다
+      | .error why => .rejected why          -- except: 입력·설정이 틀린 경우만
+    out := out ++ [v]
+  return out
+
+/-- 결과를 읽기 쉬운 글로 (구간 끝은 소수 6자리) -/
+def Q.show6 (a : Q) : String :=
+  let s := a.num * 1000000 / a.den
+  let w := s / 1000000
+  let f := toString (s % 1000000)
+  s!"{w}.{"".pushn '0' (6 - f.length)}{f}"
+
+def Verdict.show : Verdict → String
+  | .proved w iv => s!"{w}: 증명 [{iv.lo.show6}, {iv.hi.show6}]"
+  | .refuted w iv => s!"{w}: 반례 [{iv.lo.show6}, {iv.hi.show6}]"
+  | .undecided w iv => s!"{w}: 미결 [{iv.lo.show6}, {iv.hi.show6}] — N을 늘려 다시"
+  | .rejected why => s!"거부: {why}"
+
+-- 판정 해 보기: u' = −u, u(0) = 1, T = 1 → 참값 e^(−1) = 0.367879…
+#eval (judge [⟨"decay", ⟨-1, 1⟩⟩] ⟨1, 100⟩ ⟨1, 1⟩ ⟨⟨36, 100⟩, ⟨38, 100⟩⟩).map (·.show)    -- 증명
+#eval (judge [⟨"decay", ⟨-1, 1⟩⟩] ⟨1, 100⟩ ⟨1, 1⟩ ⟨⟨40, 100⟩, ⟨50, 100⟩⟩).map (·.show)    -- 반례
+#eval (judge [⟨"decay", ⟨-1, 1⟩⟩] ⟨1, 100⟩ ⟨1, 1⟩ ⟨⟨367, 1000⟩, ⟨40, 100⟩⟩).map (·.show)  -- 미결
+#eval (judge [⟨"decay", ⟨-1, 1⟩⟩] ⟨1, 1000⟩ ⟨1, 1⟩ ⟨⟨367, 1000⟩, ⟨40, 100⟩⟩).map (·.show) -- N을 늘리면 증명
+#eval (judge [⟨"growth", ⟨1, 1⟩⟩] ⟨1, 0⟩ ⟨1, 1⟩ ⟨⟨2, 1⟩, ⟨3, 1⟩⟩).map (·.show)          -- 거부
+-- 연산자 여러 개: 감쇠와 성장을 한 번에 (참값 e^(−1), e)
+#eval (judge [⟨"decay", ⟨-1, 1⟩⟩, ⟨"growth", ⟨1, 1⟩⟩] ⟨1, 200⟩ ⟨1, 1⟩ ⟨⟨36, 100⟩, ⟨38, 100⟩⟩).map (·.show)
+
+/-- 판정 결과는 커널이 직접 확인할 수도 있다 (N = 10: e^(−1) ∈ [0.348678, 0.385543] ⊂ [3/10, 4/10]) -/
+def Verdict.isProved : Verdict → Bool
+  | .proved .. => true
+  | _ => false
+
+example : (judge [⟨"decay", ⟨-1, 1⟩⟩] ⟨1, 10⟩ ⟨1, 1⟩ ⟨⟨3, 10⟩, ⟨4, 10⟩⟩).all (·.isProved) = true := by
+  decide
+
+/-! ## 보조 도구 (판정 틀과 별개)
+  · pairwiseCoprime   — 정수론의 서로소: 수 여러 개의 최대공약수가 모두 1인가
+                        (판정의 서로소인 '두 집합이 겹치지 않음'과 다른 뜻)
+  · pairwiseDisjoint  — 구간 여러 개가 서로 겹치지 않는가 (판정과 같은 뜻을 구간 여러 개에) -/
+
+/-- 보조 도구의 실패 사유 -/
+inductive ToolError where
+  | pairNotCoprime (i j : Nat) (a b g : Nat)      -- i번째와 j번째 값이 공약수 g 를 가짐
+  | overlap (i j : Nat)                           -- i번째와 j번째 구간이 겹침
+deriving Repr
+
+/-- 수 여러 개가 모두 서로소인가. 지금까지의 곱 P 와 gcd 만 보면 된다 (gcd k번).
+    실패했을 때만 누구와 겹치는지 찾는다 -/
+def pairwiseCoprime (xs : List Nat) : Except ToolError Unit := do
+  let mut P := 1
+  let mut seen : Array Nat := #[]
+  for x in xs do
+    if Nat.gcd x P != 1 then
+      for i in [0:seen.size] do
+        let g := Nat.gcd x seen[i]!
+        if g != 1 then throw (.pairNotCoprime i seen.size seen[i]! x g)
+    P := P * x
+    seen := seen.push x
+  return ()
+
+/-- 구간 여러 개가 서로 겹치지 않는가 (왼쪽 끝으로 정렬 후 이웃끼리만 비교) -/
+def pairwiseDisjoint (ivs : List Iv) : Except ToolError Unit := do
+  let arr := (ivs.toArray.mapIdx fun i v => (i, v)).qsort (fun a b => Q.lt a.2.lo b.2.lo)
+  for k in [1:arr.size] do
+    let (i, a) := arr[k-1]!
+    let (j, b) := arr[k]!
+    if !(Q.lt a.hi b.lo) then throw (.overlap (min i j) (max i j))
+  return ()
+
+/-- 값이 하나면 그대로, 두 개 이상이면 서로소일 때만 돌려준다 -/
+def judgeValues (xs : List Nat) : Except ToolError (List Nat) := do
+  if xs.length ≥ 2 then pairwiseCoprime xs
+  return xs
+
+def judgeIntervals (ivs : List Iv) : Except ToolError (List Iv) := do
+  if ivs.length ≥ 2 then pairwiseDisjoint ivs
+  return ivs
+
+#eval judgeValues [7]
+#eval judgeValues [8, 15, 77]
+#eval judgeValues [8, 15, 77, 21]
+#eval (judgeIntervals [⟨⟨0,1⟩,⟨1,3⟩⟩, ⟨⟨2,3⟩,⟨1,1⟩⟩, ⟨⟨1,2⟩,⟨3,5⟩⟩]).map (·.length)
+#eval (judgeIntervals [⟨⟨0,1⟩,⟨1,2⟩⟩, ⟨⟨1,3⟩,⟨1,1⟩⟩]).map (·.length)
+
+-- 큰 입력: 처음 200개 소수 (모두 서로소)
+def primes (n : Nat) : List Nat := Id.run do
+  let mut ps : Array Nat := #[]
+  let mut k := 2
+  while ps.size < n do
+    if ps.all (fun p => p * p > k || k % p != 0) then ps := ps.push k
+    k := k + 1
+  return ps.toList
+#eval (judgeValues (primes 200)).map (·.length)
+
+/-- 정수론의 서로소도 커널이 직접 확인 -/
+example : Nat.gcd 14641 20736 = 1 := by decide
+`;
+const SAMPLE = `/-! # Lean 편집기에 오신 것을 환영합니다
+  '열기'로 .lean 파일을 불러오거나 여기에 바로 작성하세요.
+  \\to, \\forall, \\R 처럼 입력하고 스페이스를 누르면 기호가 됩니다.
+  [검사]를 누르면 Lean이 증명을 확인합니다. 아래 todo 의 sorry 를 고쳐 보세요. -/
+
+namespace Demo
+
+/-- 자연수의 덧셈은 교환법칙을 만족한다. -/
+theorem add_comm' (a b : Nat) : a + b = b + a := by
+  induction b with
+  | zero => simp
+  | succ n ih => omega
+
+def square (x : Nat) : Nat := x * x
+
+example : square 3 = 9 := rfl
+
+theorem le_square (n : Nat) : n ≤ square n := by
+  unfold square
+  cases n with
+  | zero => simp
+  | succ k => exact Nat.le_mul_of_pos_left _ (Nat.succ_pos k)
+
+theorem todo (p q : Prop) (hp : p) (hq : q) : p ∧ q := by
+  sorry
+
+end Demo
+`;
+if (store.get("lean.theme")==="light") document.body.classList.add("light");
+if (store.get("lean.outline")==="1" && innerWidth > 700) document.body.classList.remove("no-outline");
+if (store.get("lean.wrap")==="1"){ document.body.classList.add("wrap"); ta.setAttribute("wrap","soft"); }
+setFs(fs);
+
+async function start(){
+  if (NATIVE ? innerWidth > 900 && store.get("lean.info") !== "0" : store.get("lean.info") === "1") showInfo(true);
+  if (!NATIVE) document.body.classList.add("web");
+  if (NATIVE){ $("bCheck").textContent = "검사"; await refreshStatus(); } else { renderSetup(); $("bCheck").textContent = "웹에서 검사"; setVerdict("muted", "PC 앱(exe)에서는 바로 검증됩니다", "휴대폰·웹에서는 Lean 웹 검사기를 사용합니다"); }
+  if (window.__NATIVE__){
+    try {
+      const r = await api("/api/initial"); const j = await r.json();
+      if (j.path){ load(j.text, j.name, j.path); if (leanStatus && leanStatus.installed) runCheck(); return; }
+    } catch(e){}
+  }
+  const saved = store.get("lean.text");
+  load(saved !== null ? saved : SAMPLE, store.get("lean.name") || "untitled.lean");
+  if (NATIVE && leanStatus && leanStatus.installed) runCheck();
+}
+if (window.__NATIVE__) setInterval(() => api("/api/ping").catch(()=>{}), 3000);
+start();
+})();
+</script>
+</body>
+</html>
